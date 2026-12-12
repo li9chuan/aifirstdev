@@ -105,10 +105,11 @@ func (m *Manager) loadSlot(uid int64, slot *cacheSlot) {
 }
 
 func (m *Manager) loadMailbox(ctx context.Context, uid int64) (*mailboxEntry, error) {
-	// Clear legacy whole-key expiry before taking a payload snapshot. Clearing it
-	// afterwards could publish bytes from a key that expired during this load.
-	if err := m.DB.Persist(ctx, m.userKey(uid)); err != nil {
-		return nil, err
+	// Opted-in inboxes keep their remaining TTL across cache misses and restarts.
+	if m.MailboxTTL == 0 {
+		if err := m.DB.Persist(ctx, m.userKey(uid)); err != nil {
+			return nil, err
+		}
 	}
 	values, err := rdb.LoadHash(ctx, m.DB, m.userKey(uid), func() *mailpb.MailData { return &mailpb.MailData{} })
 	if err != nil {
@@ -133,6 +134,9 @@ func (m *Manager) loadMailbox(ctx context.Context, uid int64) (*mailboxEntry, er
 			return nil, fmt.Errorf("mailbox %d has an invalid legacy group cursor", uid)
 		}
 		seenGroups[cursor.GetGroupKey()] = true
+	}
+	if err := m.restoreDelivery(ctx, uid, box, values); err != nil {
+		return nil, err
 	}
 	for field, data := range values {
 		if err := validateStored(field, data); err != nil {

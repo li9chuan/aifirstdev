@@ -70,6 +70,7 @@ Awarder 必须遵守 Context；nil 结果表示业务成功，不能仅表示消
 | Key | Field | 内容 |
 | --- | --- | --- |
 | aifd:mail:user:<uid>:data | mailID 十进制字符串 | MailData |
+| aifd:mail:user:<uid>:data | _delivery（仅启用 MailboxTTL） | 仅含时间字段的 MailData，记录上次入箱及对应缓存失效时间 |
 | aifd:mail:user:<uid>:meta | meta | MailboxMeta |
 | aifd:mail:shared:data | mailID 十进制字符串 | MailData |
 
@@ -79,7 +80,17 @@ Prefix 可以配置。RDB 接收入队后的内存对象为运行期权威状态
 
 RDB 权限、类型等非重试写入错误保留最终意图，后台不自动重试，也不写 replay journal。后续显式 Flush 对旧失败意图各尝试一次，只有实际写入成功或被新的最终意图替代并完成后才算解决。错误不会因前一次已回传而消失，淘汰和 Close 重试不会加载旧状态覆盖内存。
 
-Saver 不设置整个邮箱 HSET 的 TTL，避免短期邮件使长期邮件提前消失。首次加载旧邮箱时先清除遗留 key TTL，再读取正文与元数据，防止加载期间 key 到期；过期使用邮件 end_time_unix，由共享池/已加载邮箱定时清理和冷邮箱加载时清理。冷邮箱可能保留过期数据至下次访问。
+### 个人邮箱保留时间
+
+`service.Options.MailboxTTL` 和 `mailbox.Options.MailboxTTL` 默认为 0，负值会被拒绝。默认首次加载个人邮箱会清除遗留 key TTL，按单封邮件的 end_time_unix 清理。共享池与缓存中的邮箱由定时器清理，冷邮箱的过期正文可保留至下次访问。
+
+设置如 `MailboxTTL: 72 * time.Hour` 后，个人邮件入箱、全局或组邮件首次生成个人副本会刷新个人 data 整个 Hash 的相对 TTL。读取、标记已读、领取、删除、重启和命中已有副本都不续期。单封邮件仍按原有效期判断。持续有新信时旧信可保留至其自身到期或容量淘汰，长期无新信时整箱可以早于其中单封邮件被回收。
+
+只有保留字段 `_delivery` 的 HashSaver 使用 WithTTL，避免一封新信在入队后立即被标记已读导致续期意图被合并掉。字段与正文一起过期，不参与列表、容量或附件领取。直接统计 Hash 时只数数字字段。个人 meta 的接收游标及共享母本不随个人 data 过期，已处理的共享信不会因此重新投递。
+
+保留时间是回收策略。Redis 从相对 TTL 写入时起算，缓存按入箱时间判断。延迟写入或重试可使两者存在时间差。沿用 RDB 的异步最终意图语义，跨字段没有事务保证，崩溃或混合删除的 journal 重放可能遗漏续期。下次实际入箱会重新设置 TTL。
+
+存量邮箱在首次新信入箱时启用，不扫描未访问的历史 key。调整保留时长后，下次新信入箱时才应用新时长。关闭配置后，首次加载会清除 TTL 和保留字段，尚未加载的旧 key 仍受原 TTL 限制。回退到不识别保留字段的版本前，停写并对启用过的个人 data 清除 TTL 和 `_delivery`，保留数字字段和 meta。
 
 默认邮箱容量 100、缓存 10,000、空闲 20 分钟、邮件有效期 20 天、清理间隔 5 分钟、ClaimCD 5 秒、AwardTimeout 3 秒。容量仍移除最早邮件，不承诺永久保管未领奖励。
 

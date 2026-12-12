@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 **v0.8.0 adds independent credential verification, optional accounts with revocable sessions, and Proxy authentication expiry/revalidation. Account APIs and storage are breaking changes; read the [migration notes](docs/releases/v0.8.0.md).**
 
-Latest patch [v0.8.1](docs/releases/v0.8.1.md) adds read-only identity lookup and offline import cleanup.
+Latest patch [v0.8.2](docs/releases/v0.8.2.md) adds optional inbox retention based on new deliveries. See [v0.8.1](docs/releases/v0.8.1.md) for identity lookup and offline import cleanup.
 
 The [v0.7.1 patch](docs/releases/v0.7.1.md) closes WebSockets whose upgrade overlaps shutdown, without changing public APIs or protocols.
 

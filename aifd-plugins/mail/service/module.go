@@ -34,6 +34,7 @@ type Options struct {
 	ClaimCD         time.Duration
 	AwardTimeout    time.Duration
 	MailboxLimit    int
+	MailboxTTL      time.Duration // Personal hash TTL refreshed by new deliveries only. Zero disables expiry.
 	CacheTTL        time.Duration
 	CacheCapacity   int
 	MaxBodyRunes    int
@@ -79,7 +80,7 @@ func NewModule(opts Options) (*Module, error) {
 		opts.IDGenerator = generator
 	}
 	manager, err := mailbox.NewManager(mailbox.Options{DB: opts.DB, Prefix: opts.Prefix, Clock: opts.Clock, IDGenerator: opts.IDGenerator, Awarder: opts.Awarder,
-		MailboxLimit: opts.MailboxLimit, CacheTTL: opts.CacheTTL, CacheCapacity: opts.CacheCapacity, ClaimCD: opts.ClaimCD, AwardTimeout: opts.AwardTimeout})
+		MailboxLimit: opts.MailboxLimit, MailboxTTL: opts.MailboxTTL, CacheTTL: opts.CacheTTL, CacheCapacity: opts.CacheCapacity, ClaimCD: opts.ClaimCD, AwardTimeout: opts.AwardTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -266,24 +267,22 @@ func (m *Module) AddBatch(ctx context.Context, req *mailpb.MailAddBatchRequest) 
 		}
 		normalized = append(normalized, next)
 	}
-	out := mailpb.MailAddResponse{Ret: mail.RetOK}
+	var ids []int64
 	for index, item := range normalized {
 		rsp := m.addNormalized(ctx, item)
-		out.MailIdList = append(out.MailIdList, rsp.GetMailIdList()...)
-		if rsp.GetRet() != mail.RetOK {
-			out.Ret = rsp.GetRet()
-			if len(out.MailIdList) > 0 {
-				out.Ret = mail.RetPartial
+		ids = append(ids, rsp.GetMailIdList()...)
+		if ret := rsp.GetRet(); ret != mail.RetOK {
+			if len(ids) > 0 {
+				ret = mail.RetPartial
 			}
-			out.Message = fmt.Sprintf("batch[%d]: %s", index, rsp.GetMessage())
-			return out
+			return mailpb.MailAddResponse{Ret: ret, MailIdList: ids, Message: fmt.Sprintf("batch[%d]: %s", index, rsp.GetMessage())}
 		}
 	}
-	return out
+	return mailpb.MailAddResponse{Ret: mail.RetOK, MailIdList: ids}
 }
 
 func (m *Module) addNormalized(ctx context.Context, req *mailpb.MailAddRequest) mailpb.MailAddResponse {
-	out := mailpb.MailAddResponse{Ret: mail.RetOK}
+	var ids []int64
 	targets := req.GetUidList()
 	if req.GetType() != mailpb.MailType_MAIL_TYPE_PERSONAL {
 		targets = []int64{0}
@@ -297,7 +296,7 @@ func (m *Module) addNormalized(ctx context.Context, req *mailpb.MailAddRequest) 
 			data, err = m.mailbox.PublishShared(ctx, req)
 		}
 		if data != nil {
-			out.MailIdList = append(out.MailIdList, data.GetMailId())
+			ids = append(ids, data.GetMailId())
 			if uid > 0 && m.opts.Push != nil {
 				if pushErr := m.opts.Push.PushMailReceived(ctx, uid, &mailpb.MseMailReceived{Mail: proto.Clone(data).(*mailpb.MailData)}); pushErr != nil {
 					m.record(ctx, "mail.push.error", uid, pushErr)
@@ -305,17 +304,16 @@ func (m *Module) addNormalized(ctx context.Context, req *mailpb.MailAddRequest) 
 			}
 		}
 		if err != nil {
-			out.Ret = retCode(err)
-			if len(out.MailIdList) > 0 {
-				out.Ret = mail.RetPartial
+			ret := retCode(err)
+			if len(ids) > 0 {
+				ret = mail.RetPartial
 			}
-			out.Message = fmt.Sprintf("target uid %d: %s", uid, err)
 			m.record(ctx, "mail.add.error", uid, err)
-			return out
+			return mailpb.MailAddResponse{Ret: ret, MailIdList: ids, Message: fmt.Sprintf("target uid %d: %s", uid, err)}
 		}
 	}
 	m.record(ctx, "mail.add", 0, nil)
-	return out
+	return mailpb.MailAddResponse{Ret: mail.RetOK, MailIdList: ids}
 }
 
 func (m *Module) normalize(ctx context.Context, req *mailpb.MailAddRequest) (*mailpb.MailAddRequest, error) {

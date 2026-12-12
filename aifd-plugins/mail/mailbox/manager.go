@@ -32,6 +32,7 @@ type Options struct {
 	IDGenerator   mail.IDGenerator
 	Awarder       mail.Awarder
 	MailboxLimit  int
+	MailboxTTL    time.Duration // Optional personal hash retention since the last delivery.
 	CacheTTL      time.Duration
 	CacheCapacity int
 	ClaimCD       time.Duration
@@ -43,10 +44,12 @@ type mailEntry struct {
 }
 
 type mailboxEntry struct {
-	mu       sync.RWMutex // Always before meta/mail saver locks.
-	meta     rdb.HashSaver[*mailpb.MailboxMeta]
-	mails    map[int64]*mailEntry
-	claiming map[int64]struct{}
+	mu        sync.RWMutex // Always before meta/mail saver locks.
+	meta      rdb.HashSaver[*mailpb.MailboxMeta]
+	mails     map[int64]*mailEntry
+	claiming  map[int64]struct{}
+	delivery  *mailEntry // Reserved delivery timestamp, separate from individual mail mutations.
+	expiresAt time.Time
 }
 
 type sharedState struct {
@@ -85,7 +88,7 @@ func NewManager(opts Options) (*Manager, error) {
 	if opts.DB == nil || opts.IDGenerator == nil {
 		return nil, fmt.Errorf("mail DB and ID generator are required")
 	}
-	if opts.MailboxLimit < 0 || opts.CacheTTL < 0 || opts.CacheCapacity < 0 || opts.ClaimCD < 0 || opts.AwardTimeout < 0 {
+	if opts.MailboxLimit < 0 || opts.MailboxTTL < 0 || opts.CacheTTL < 0 || opts.CacheCapacity < 0 || opts.ClaimCD < 0 || opts.AwardTimeout < 0 {
 		return nil, fmt.Errorf("mail limits and durations cannot be negative")
 	}
 	if opts.Prefix == "" {

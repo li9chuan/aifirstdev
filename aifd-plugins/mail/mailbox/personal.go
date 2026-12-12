@@ -24,14 +24,9 @@ func (m *Manager) AddPersonal(ctx context.Context, uid int64, req *mailpb.MailAd
 	if box.mails[data.GetMailId()] != nil {
 		return nil, fmt.Errorf("mail ID already exists in mailbox")
 	}
-	entry, err := m.bindMail(m.userKey(uid), data)
-	if err != nil {
+	if err := m.deliverLocked(ctx, uid, box, data); err != nil {
 		return nil, err
 	}
-	if err := entry.Save(ctx); err != nil {
-		return nil, err
-	}
-	box.mails[data.GetMailId()] = entry
 	if err := m.normalizeLocked(ctx, box); err != nil {
 		return cloneMail(data), err
 	}
@@ -163,6 +158,9 @@ func (m *Manager) DeleteRead(ctx context.Context, uid int64, groups []string, id
 }
 
 func (m *Manager) normalizeLocked(ctx context.Context, box *mailboxEntry) error {
+	if box.expired(m.Clock.Now()) {
+		return box.expireLocked(ctx)
+	}
 	if len(box.claiming) > 0 {
 		return nil
 	}

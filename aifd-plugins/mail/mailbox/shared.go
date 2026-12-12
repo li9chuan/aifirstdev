@@ -224,14 +224,9 @@ func (m *Manager) importShared(ctx context.Context, uid int64, box *mailboxEntry
 			data.Read = false
 			data.Claimed = false
 			data.ClaimRetryAtUnixMs = 0
-			entry, err := m.bindMail(m.userKey(uid), data)
-			if err != nil {
+			if err := m.deliverLocked(ctx, uid, box, data); err != nil {
 				return err
 			}
-			if err := entry.Save(ctx); err != nil {
-				return err
-			}
-			box.mails[data.GetMailId()] = entry
 		}
 		*after = source.GetMailId()
 	}

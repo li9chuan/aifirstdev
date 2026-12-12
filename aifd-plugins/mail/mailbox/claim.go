@@ -100,7 +100,8 @@ func (m *Manager) beginClaim(ctx context.Context, box *mailboxEntry, groups []st
 	box.mu.Lock()
 	defer box.mu.Unlock()
 	e := box.mails[id]
-	if e == nil || !visible(e.DbProto, groups, m.Clock.Now().Unix()) {
+	now := m.Clock.Now()
+	if e == nil || box.expired(now) || !visible(e.DbProto, groups, now.Unix()) {
 		return nil, 0, mail.ErrNotFound
 	}
 	data := e.DbProto
@@ -129,6 +130,14 @@ func (m *Manager) finishClaim(ctx context.Context, box *mailboxEntry, id int64, 
 	defer box.mu.Unlock()
 	defer delete(box.claiming, id)
 	e := box.mails[id]
+	// The award can finish after the entire inbox expired. Report its actual
+	// outcome without writing an old body back into an empty or renewed key.
+	if box.expired(m.Clock.Now()) {
+		return success, box.expireLocked(ctx)
+	}
+	if _, active := box.claiming[id]; active && e == nil {
+		return success, nil
+	}
 	if e == nil {
 		return false, mail.ErrNotFound
 	}

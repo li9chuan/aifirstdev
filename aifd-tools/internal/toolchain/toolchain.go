@@ -20,6 +20,7 @@ const (
 	ToolProtoc      = "protoc"
 	ToolProtocGenGo = "protoc-gen-go"
 	ToolLuban       = "luban"
+	ToolLubanMCP    = "luban-mcp"
 	ToolRedis       = "redis-server"
 	ToolWails       = "wails"
 	ToolNSIS        = "nsis"
@@ -65,7 +66,7 @@ func DefaultSpecs() []Spec {
 		{Name: ToolGo, Env: "AIFD_GO", ExeNames: exeNames("go"), VersionArgs: []string{"version"}},
 		{Name: ToolProtoc, Env: "AIFD_PROTOC", ExeNames: exeNames("protoc"), VersionArgs: []string{"--version"}},
 		{Name: ToolProtocGenGo, Env: "AIFD_PROTOC_GEN_GO", ExeNames: exeNames("protoc-gen-go"), VersionArgs: []string{"--version"}},
-		{Name: ToolLuban, Env: "AIFD_LUBAN", ExeNames: lubanNames(), VersionArgs: []string{"--version"}},
+		{Name: ToolLuban}, {Name: ToolLubanMCP, Optional: true},
 		{Name: ToolWails, Env: "AIFD_WAILS", ExeNames: exeNames("wails3"), VersionArgs: []string{"version"}, Optional: true},
 		{Name: ToolNSIS, Env: "AIFD_MAKENSIS", ExeNames: exeNames("makensis"), VersionArgs: []string{"/VERSION"}, Optional: true},
 		{
@@ -103,6 +104,9 @@ func (r Resolver) ResolveAll(ctx context.Context, checkVersion bool) []Result {
 // Resolve 定位一个工具，并按需执行版本检查命令。
 func (r Resolver) Resolve(ctx context.Context, spec Spec, checkVersion bool) Result {
 	result := Result{Name: spec.Name, ExpectedVersion: r.Lock.ToolVersion(spec.Name), Optional: spec.Optional}
+	if spec.Name == ToolLuban || spec.Name == ToolLubanMCP {
+		return r.resolveLuban(ctx, spec, checkVersion)
+	}
 	if spec.Name == ToolGo {
 		result.ExpectedVersion = r.Lock.ToolVersion(ToolGo)
 	}
@@ -280,11 +284,4 @@ func exeNames(name string) []string {
 		return []string{name + ".exe", name}
 	}
 	return []string{name}
-}
-
-func lubanNames() []string {
-	if runtime.GOOS == "windows" {
-		return []string{"Luban.ClientServer.exe", "luban.exe", "Luban.ClientServer", "luban"}
-	}
-	return []string{"Luban.ClientServer", "luban"}
 }

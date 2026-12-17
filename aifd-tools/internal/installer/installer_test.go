@@ -107,35 +107,35 @@ func TestInstallArchiveTarGz(t *testing.T) {
 
 func TestInstallArchiveCopiesBinarySiblingFiles(t *testing.T) {
 	archive := zipBytes(t, map[string]string{
-		"Luban/Luban.exe":                   "fake exe",
-		"Luban/Luban.dll":                   "fake dll",
-		"Luban/Templates/go-json/table.tpl": "fake template",
+		"Example/Example.exe":                 "fake exe",
+		"Example/Example.dll":                 "fake dll",
+		"Example/Templates/go-json/table.tpl": "fake template",
 	})
 	server := serveBytes(archive)
 	defer server.Close()
 
 	projectDir := t.TempDir()
 	manifest := Manifest{Tools: map[string]Tool{
-		toolchain.ToolLuban: {
+		"example-tool": {
 			Version:    "v1.0.0",
 			Type:       TypeArchive,
 			URL:        server.URL,
 			Archive:    "zip",
-			Bin:        []string{"Luban.exe"},
+			Bin:        []string{"Example.exe"},
 			BinInclude: []string{"Templates"},
 		},
 	}}
 	_, results := Install(context.Background(), Options{
 		ProjectDir: projectDir,
 		Manifest:   manifest,
-		Tools:      []string{toolchain.ToolLuban},
+		Tools:      []string{"example-tool"},
 		GOOS:       "windows",
 		GOARCH:     "amd64",
 	})
 	if len(results) != 1 || results[0].Status != StatusInstalled || results[0].Err != nil {
 		t.Fatalf("results = %+v", results)
 	}
-	dll := filepath.Join(toolchain.ProjectToolBinDir(projectDir, "windows", "amd64", toolchain.ToolLuban, "v1.0.0"), "Luban.dll")
+	dll := filepath.Join(toolchain.ProjectToolBinDir(projectDir, "windows", "amd64", "example-tool", "v1.0.0"), "Example.dll")
 	if _, err := os.Stat(dll); err != nil {
 		t.Fatalf("sibling dll missing: %v", err)
 	}
@@ -187,8 +187,32 @@ func TestDefaultManifestIncludesWails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan wails error = %v", err)
 	}
-	if plan.Type != TypeGoInstall || plan.Module != "github.com/wailsapp/wails/v3/cmd/wails3" || plan.Version != "v3.0.0-beta.34" {
+	if plan.Type != TypeGoInstall || plan.Module != "github.com/wailsapp/wails/v3/cmd/wails3" || plan.Version != "v3.1.0" {
 		t.Fatalf("wails plan = %+v", plan)
+	}
+}
+
+func TestNSISInstallsCompilerAndResources(t *testing.T) {
+	root := t.TempDir()
+	files := []string{"makensis.exe", "Bin/makensis.exe", "Stubs/zlib-x86-unicode", "Include/MUI2.nsh", "Plugins/x86-unicode/System.dll", "Contrib/Graphics/icon.ico", "nsisconf.nsh"}
+	for _, f := range files {
+		path := filepath.Join(root, "nsis-3.13", f)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(f), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := t.TempDir()
+	plan := Plan{Name: toolchain.ToolNSIS}
+	if err := buildFinalDir(plan, root, dst); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if b, err := os.ReadFile(filepath.Join(dst, f)); err != nil || string(b) != f {
+			t.Fatalf("NSIS resource %s: %s %v", f, b, err)
+		}
 	}
 }
 
@@ -197,7 +221,7 @@ func TestDefaultManifestIncludesNSIS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan nsis error = %v", err)
 	}
-	if plan.Type != TypeArchive || plan.Archive != "zip" || plan.Version != "3.10" || !strings.Contains(plan.URL, "nsis-3.10.zip") {
+	if plan.Type != TypeArchive || plan.Archive != "zip" || plan.Version != "3.13" || !strings.Contains(plan.URL, "nsis-3.13.zip") {
 		t.Fatalf("nsis plan = %+v", plan)
 	}
 }

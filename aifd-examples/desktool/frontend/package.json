@@ -11,7 +11,7 @@
     "test": "node --experimental-strip-types --test test/*.test.mjs"
   },
   "dependencies": {
-    "@wailsio/runtime": "3.0.0-beta.34",
+    "@wailsio/runtime": "3.1.0",
     "antd": "6.6.7",
     "react": "19.3.1",
     "react-dom": "19.3.1"

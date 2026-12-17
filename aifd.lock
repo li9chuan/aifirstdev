@@ -1,6 +1,6 @@
-tools.luban: v4.8.0
-tools.nsis: 3.10
-tools.protoc: 36.2
+tools.luban: v5.2.0
+tools.nsis: 3.13
+tools.protoc: 37.0
 tools.protoc-gen-go: v1.36.12
 tools.redis-server: 8.6
-tools.wails: v3.0.0-beta.34
+tools.wails: v3.1.0

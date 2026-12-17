@@ -175,7 +175,7 @@ func TestVersionMatchesAllowsPlaceholders(t *testing.T) {
 	}{
 		{expected: "any", detected: "tool 1.2.3", want: true},
 		{expected: "1.x.x", detected: "tool 1.2.3", want: true},
-		{expected: "v4.8.0", detected: "Luban 4.8.0+abcdef", want: true},
+		{expected: "v1.36.12", detected: "protoc-gen-go 1.36.12+abcdef", want: true},
 		{expected: "7.2.0", detected: "redis-server 7.0.0", want: false},
 	}
 	for _, tc := range cases {

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -82,7 +83,8 @@ func Install(ctx context.Context, opts Options) (lockfile.Lock, []Result) {
 	if opts.Manifest.Tools == nil {
 		opts.Manifest = DefaultManifest()
 	}
-	if len(opts.Tools) == 0 {
+	explicit := len(opts.Tools) > 0
+	if !explicit {
 		opts.Tools = DefaultTools()
 	}
 	if opts.Timeout <= 0 {
@@ -104,24 +106,54 @@ func Install(ctx context.Context, opts Options) (lockfile.Lock, []Result) {
 		opts.GoInstall = runGoInstall
 	}
 
-	nextLock := opts.Lock
-	results := make([]Result, 0, len(opts.Tools))
+	nextLock := lockfile.Lock{Tools: maps.Clone(opts.Lock.Tools), Versions: maps.Clone(opts.Lock.Versions), Modules: maps.Clone(opts.Lock.Modules)}
+	if !explicit {
+		// 对错误锁先报迁移提示，避免已经安装其他默认工具后才发现版本不符。
+		if _, err := opts.Manifest.Plan(toolchain.ToolLuban, nextLock.ToolVersion(toolchain.ToolLuban), opts.GOOS, opts.GOARCH); err != nil {
+			return nextLock, []Result{{Tool: toolchain.ToolLuban, Status: StatusFailed, Err: err, Message: err.Error()}}
+		}
+	}
+	// MCP 依赖同一批次的核心组件。预演也按此顺序推进内存中的计划，保留调用方原锁。
+	requested := make([]string, 0, len(opts.Tools))
+	mcp := false
 	for _, name := range opts.Tools {
 		name = strings.TrimSpace(name)
+		if name == toolchain.ToolLubanMCP {
+			mcp = true
+			continue
+		}
+		requested = append(requested, name)
+	}
+	if mcp {
+		requested = append(requested, toolchain.ToolLubanMCP)
+	}
+	original := opts.Lock
+	results := make([]Result, 0, len(requested))
+	for _, name := range requested {
 		if name == "" {
 			continue
 		}
-		lockedVersion := opts.Lock.ToolVersion(name)
+		lockedVersion := nextLock.ToolVersion(name)
+		if name == toolchain.ToolLuban && explicit {
+			lockedVersion = ""
+		}
+		if name == toolchain.ToolLubanMCP {
+			lockedVersion = nextLock.ToolVersion(toolchain.ToolLuban)
+		}
 		plan, err := opts.Manifest.Plan(name, lockedVersion, opts.GOOS, opts.GOARCH)
 		if err != nil {
 			results = append(results, Result{Tool: name, Status: StatusFailed, Err: err, Message: err.Error()})
 			continue
 		}
+		opts.Lock = nextLock
 		result := installOne(ctx, opts, plan)
 		results = append(results, result)
-		if result.Err == nil && !opts.DryRun && result.Status != StatusUnsupported {
+		if result.Err == nil && result.Status != StatusUnsupported && name != toolchain.ToolLubanMCP {
 			nextLock.SetToolVersion(name, plan.Version)
 		}
+	}
+	if opts.DryRun {
+		return original, results
 	}
 	return nextLock, results
 }
@@ -138,6 +170,14 @@ func installOne(ctx context.Context, opts Options, plan Plan) Result {
 		result.Status = StatusUnsupported
 		result.Err = ErrUnsupported
 		result.Message = plan.UnsupportedReason
+		return result
+	}
+	if plan.Type == TypeLuban {
+		if err := installLuban(ctx, opts, plan, &result); err != nil {
+			result.Err = err
+			result.Status = StatusFailed
+			result.Message = err.Error()
+		}
 		return result
 	}
 	if opts.DryRun {
@@ -462,6 +502,20 @@ func writeFileFromReader(path string, src io.Reader, mode os.FileMode) error {
 }
 
 func buildFinalDir(plan Plan, extractDir string, finalDir string) error {
+	if plan.Name == toolchain.ToolNSIS {
+		// Bin 下的编译器从相邻目录加载压缩桩、宏和插件。根目录同名 exe 只是启动器。
+		stubs, err := findDirCandidate(extractDir, "Stubs")
+		if err != nil {
+			return err
+		}
+		root := filepath.Dir(stubs)
+		for _, name := range []string{"Bin/makensis.exe", "Stubs/zlib-x86-unicode", "Include/MUI2.nsh", "Plugins", "Contrib", "nsisconf.nsh"} {
+			if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+				return fmt.Errorf("incomplete NSIS distribution: %w", err)
+			}
+		}
+		return copyDir(root, finalDir)
+	}
 	binDir := filepath.Join(finalDir, "bin")
 	if err := os.MkdirAll(binDir, 0755); err != nil {
 		return err

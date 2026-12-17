@@ -7,12 +7,14 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/li9chuan/aifirstdev/aifd-tools/internal/luban"
 	"github.com/li9chuan/aifirstdev/aifd-tools/internal/toolchain"
 )
 
 // 安装类型定义工具可被准备到本地的方式。
 const (
 	TypeArchive       = "archive"
+	TypeLuban         = "luban-bundle"
 	TypeGoInstall     = "go-install"
 	TypeGitHubRelease = "github-release"
 	TypeUnsupported   = "unsupported"
@@ -89,7 +91,7 @@ func DefaultTools() []string {
 func DefaultManifest() Manifest {
 	return Manifest{Tools: map[string]Tool{
 		toolchain.ToolProtoc: {
-			Version: "36.2",
+			Version: "37.0",
 			Type:    TypeArchive,
 			URL:     "https://github.com/protocolbuffers/protobuf/releases/download/v{version}/protoc-{version}-{platform}.zip",
 			Archive: "zip",
@@ -110,31 +112,16 @@ func DefaultManifest() Manifest {
 			Module:  "google.golang.org/protobuf/cmd/protoc-gen-go",
 			Bin:     exeCandidates("protoc-gen-go", "bin/protoc-gen-go"),
 		},
-		toolchain.ToolLuban: {
-			Version:       "v4.8.0",
-			Type:          TypeGitHubRelease,
-			ReleaseAPI:    "https://api.github.com/repos/focus-creative-games/luban/releases/tags/{version}",
-			Archive:       "zip",
-			Bin:           lubanCandidates(),
-			BinInclude:    []string{"Templates"},
-			AssetContains: []string{"Luban", ".zip"},
-			Platforms: map[string]Platform{
-				"windows-amd64": {AssetContains: []string{"Luban", ".zip"}},
-				"windows-386":   {AssetContains: []string{"Luban", ".zip"}},
-				"linux-amd64":   {AssetContains: []string{"Luban", ".zip"}},
-				"linux-arm64":   {AssetContains: []string{"Luban", ".zip"}},
-				"darwin-amd64":  {AssetContains: []string{"Luban", ".zip"}},
-				"darwin-arm64":  {AssetContains: []string{"Luban", ".zip"}},
-			},
-		},
+		toolchain.ToolLuban:    {Version: luban.Version, Type: TypeLuban, URL: luban.ReleaseURL, Archive: "7z"},
+		toolchain.ToolLubanMCP: {Version: luban.Version, Type: TypeLuban, URL: luban.ReleaseURL, Archive: "7z"},
 		toolchain.ToolWails: {
-			Version: "v3.0.0-beta.34",
+			Version: "v3.1.0",
 			Type:    TypeGoInstall,
 			Module:  "github.com/wailsapp/wails/v3/cmd/wails3",
 			Bin:     exeCandidates("wails3", "bin/wails3"),
 		},
 		toolchain.ToolNSIS: {
-			Version: "3.10",
+			Version: "3.13",
 			Type:    TypeArchive,
 			URL:     "https://downloads.sourceforge.net/project/nsis/NSIS%203/{version}/nsis-{version}.zip",
 			Archive: "zip",
@@ -225,6 +212,13 @@ func (m Manifest) Plan(name string, lockedVersion string, goos string, goarch st
 	)
 	plan.URL = replacer.Replace(plan.URL)
 	plan.ReleaseAPI = replacer.Replace(plan.ReleaseAPI)
+	if name == toolchain.ToolLuban || name == toolchain.ToolLubanMCP {
+		if plan.Type != TypeLuban || plan.Version != luban.Version || def.Version != luban.Version || plan.Archive != "7z" || plan.URL == "" || (lockedVersion != "" && lockedVersion != luban.Version) {
+			return Plan{}, fmt.Errorf("only Luban %s supported (locked %q); run aifd tools install --tool luban", luban.Version, lockedVersion)
+		}
+	} else if plan.Type == TypeLuban {
+		return Plan{}, fmt.Errorf("invalid Luban tool name %q", name)
+	}
 	if plan.Type == "" {
 		return Plan{}, fmt.Errorf("tool %q has empty install type", name)
 	}
@@ -274,21 +268,4 @@ func exeCandidates(names ...string) []string {
 		out = append(out, name+".exe", name)
 	}
 	return out
-}
-
-func lubanCandidates() []string {
-	if runtime.GOOS == "windows" {
-		return []string{
-			"Luban.ClientServer.exe",
-			"bin/Luban.ClientServer.exe",
-			"luban.exe",
-			"bin/luban.exe",
-		}
-	}
-	return []string{
-		"Luban.ClientServer",
-		"bin/Luban.ClientServer",
-		"luban",
-		"bin/luban",
-	}
 }

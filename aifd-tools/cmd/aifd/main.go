@@ -149,7 +149,19 @@ func toolsInstall(args []string, stdout io.Writer, stderr io.Writer, cwd string)
 			}
 		}
 	}
-	lock := loadLock(resolved.projectDir)
+	if !dryRun {
+		guard, err := lockfile.Acquire(resolved.projectDir, true)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer guard.Close()
+	}
+	lock, err := lockfile.Read(resolved.projectDir)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
 	installCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	nextLock, results := installer.Install(installCtx, installer.Options{
@@ -164,7 +176,7 @@ func toolsInstall(args []string, stdout io.Writer, stderr io.Writer, cwd string)
 	})
 	printInstallResults(stdout, results)
 	if !dryRun && installResultsOK(results) {
-		if err := writeLock(resolved.projectDir, nextLock); err != nil {
+		if err := nextLock.Write(resolved.projectDir); err != nil {
 			fmt.Fprintf(stderr, "write aifd.lock: %v\n", err)
 			return 1
 		}
@@ -252,70 +264,6 @@ func protoGen(args []string, stdout io.Writer, stderr io.Writer, cwd string) int
 		cmdEnv = prependPath(cmdEnv, filepath.Dir(plugin.Path))
 	}
 	return execToolWithEnv(stdout, stderr, resolved.projectDir, result.Path, cmdArgs, cmdEnv)
-}
-
-func configCmd(args []string, stdout io.Writer, stderr io.Writer, cwd string) int {
-	if len(args) == 0 {
-		configUsage(stdout)
-		return 0
-	}
-	switch args[0] {
-	case "gen":
-		return configGen(args[1:], stdout, stderr, cwd)
-	case "check", "diff", "hotreload":
-		fmt.Fprintf(stdout, "aifd config %s: planned\n", args[0])
-		return 0
-	default:
-		fmt.Fprintf(stderr, "unknown config command %q\n", args[0])
-		return 2
-	}
-}
-
-func configGen(args []string, stdout io.Writer, stderr io.Writer, cwd string) int {
-	fs := newFlagSet("config gen", stderr)
-	var opts commonToolOptions
-	var conf, out, target string
-	var extras multiFlag
-	bindCommonToolFlags(fs, &opts)
-	fs.StringVar(&conf, "conf", "", "Luban config path")
-	fs.StringVar(&out, "out", "", "Luban output path")
-	fs.StringVar(&target, "target", "", "Luban target")
-	fs.Var(&extras, "extra", "extra argument passed to Luban; repeatable")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	resolved := buildResolver(opts, cwd)
-	lubanSpec, _ := toolchain.SpecByName(toolchain.ToolLuban)
-	result := resolved.resolver.Resolve(context.Background(), lubanSpec, false)
-	if result.Missing {
-		fmt.Fprintln(stderr, result.Error)
-		return 1
-	}
-
-	cmdArgs, err := loadArgsFile(resolved.projectDir, filepath.Join(".aifd", "config.args"))
-	if err != nil {
-		fmt.Fprintf(stderr, "read config args: %v\n", err)
-		return 1
-	}
-	if conf != "" || out != "" || target != "" || len(extras) > 0 || len(fs.Args()) > 0 {
-		cmdArgs = cmdArgs[:0]
-		if conf != "" {
-			cmdArgs = append(cmdArgs, "--conf="+conf)
-		}
-		if out != "" {
-			cmdArgs = append(cmdArgs, "--out="+out)
-		}
-		if target != "" {
-			cmdArgs = append(cmdArgs, "--target="+target)
-		}
-		cmdArgs = append(cmdArgs, extras...)
-		cmdArgs = append(cmdArgs, fs.Args()...)
-	}
-	if len(cmdArgs) == 0 {
-		fmt.Fprintln(stderr, "config gen has no inputs; pass --conf/--extra or create .aifd/config.args")
-		return 2
-	}
-	return execTool(stdout, stderr, resolved.projectDir, result.Path, cmdArgs)
 }
 
 func dev(args []string, stdout io.Writer, stderr io.Writer, cwd string) int {
@@ -406,7 +354,6 @@ type commonToolOptions struct {
 	goPath      string
 	protoc      string
 	protocGenGo string
-	luban       string
 	redis       string
 	wails       string
 	makensis    string
@@ -448,7 +395,6 @@ func bindCommonToolFlags(fs *flag.FlagSet, opts *commonToolOptions) {
 	fs.StringVar(&opts.goPath, "go", "", "go executable")
 	fs.StringVar(&opts.protoc, "protoc", "", "protoc executable")
 	fs.StringVar(&opts.protocGenGo, "protoc-gen-go", "", "protoc-gen-go executable")
-	fs.StringVar(&opts.luban, "luban", "", "Luban executable")
 	fs.StringVar(&opts.redis, "redis-server", "", "redis-server executable")
 	fs.StringVar(&opts.wails, "wails", "", "wails3 executable")
 	fs.StringVar(&opts.makensis, "makensis", "", "makensis executable")
@@ -473,9 +419,6 @@ func buildResolver(opts commonToolOptions, cwd string) resolvedOptions {
 	if opts.protocGenGo != "" {
 		overrides[toolchain.ToolProtocGenGo] = opts.protocGenGo
 	}
-	if opts.luban != "" {
-		overrides[toolchain.ToolLuban] = opts.luban
-	}
 	if opts.redis != "" {
 		overrides[toolchain.ToolRedis] = opts.redis
 	}
@@ -496,26 +439,8 @@ func buildResolver(opts commonToolOptions, cwd string) resolvedOptions {
 }
 
 func loadLock(projectDir string) lockfile.Lock {
-	f, err := os.Open(filepath.Join(projectDir, "aifd.lock"))
-	if err != nil {
-		lock, _ := lockfile.Parse(strings.NewReader(""))
-		return lock
-	}
-	defer f.Close()
-	lock, err := lockfile.Parse(f)
-	if err != nil {
-		empty, _ := lockfile.Parse(strings.NewReader(""))
-		return empty
-	}
+	lock, _ := lockfile.Read(projectDir)
 	return lock
-}
-
-func writeLock(projectDir string, lock lockfile.Lock) error {
-	path := filepath.Join(projectDir, "aifd.lock")
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(lock.Format()), 0644)
 }
 
 func findProjectRoot(cwd string) string {
@@ -530,10 +455,6 @@ func findProjectRoot(cwd string) string {
 		}
 		dir = next
 	}
-}
-
-func execTool(stdout io.Writer, stderr io.Writer, projectDir string, exe string, args []string) int {
-	return execToolWithEnv(stdout, stderr, projectDir, exe, args, nil)
 }
 
 func execToolWithEnv(stdout io.Writer, stderr io.Writer, projectDir string, exe string, args []string, env []string) int {
@@ -745,7 +666,7 @@ func usage(w io.Writer) {
 }
 
 func toolsUsage(w io.Writer) {
-	fmt.Fprintln(w, "usage: aifd tools [doctor|path|install] [--project dir] [--protoc path] [--protoc-gen-go path] [--luban path] [--redis-server path] [--wails path] [--makensis path]")
+	fmt.Fprintln(w, "usage: aifd tools [doctor|path|install] [--project dir] [--protoc path] [--protoc-gen-go path] [--redis-server path] [--wails path] [--makensis path]")
 }
 
 func protoUsage(w io.Writer) {
@@ -753,7 +674,8 @@ func protoUsage(w io.Writer) {
 }
 
 func configUsage(w io.Writer) {
-	fmt.Fprintln(w, "usage: aifd config [gen|check|diff|hotreload]")
+	fmt.Fprintln(w, "usage: aifd config <schema|check|gen> [--project dir] --conf luban.conf --target name [--variant key=value] [--expect-table name=value] [-x key=value] [--json] [--timeout 5m]")
+	fmt.Fprintln(w, "gen also requires --format go-bin --out <new directory>")
 }
 
 func devUsage(w io.Writer) {

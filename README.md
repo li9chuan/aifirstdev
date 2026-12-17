@@ -4,7 +4,9 @@ English | [简体中文](./README.zh-CN.md)
 
 **v0.8.0 adds independent credential verification, optional accounts with revocable sessions, and Proxy authentication expiry/revalidation. Account APIs and storage are breaking changes; read the [migration notes](docs/releases/v0.8.0.md).**
 
-Latest patch [v0.8.3](docs/releases/v0.8.3.md) fixes a Vite development server vulnerability in Proxy Web and the desktool example.
+[v0.9.0](docs/releases/v0.9.0.md) requires Go 1.27.5 and supports Luban 5.2.0 only. Review the [migration guide](docs/luban-5-design.md) before regenerating tables.
+
+[v0.8.3](docs/releases/v0.8.3.md) fixes a Vite development server vulnerability in Proxy Web and the desktool example.
 
 See [v0.8.2](docs/releases/v0.8.2.md) for optional inbox retention based on new deliveries and [v0.8.1](docs/releases/v0.8.1.md) for identity lookup and offline import cleanup.
 
@@ -13,7 +15,7 @@ The [v0.7.1 patch](docs/releases/v0.7.1.md) closes WebSockets whose upgrade over
 Read the [v0.7.0 release notes](docs/releases/v0.7.0.md) before upgrading logging imports, handlers, Stat calls, or log consumers. Native HTTPS/WSS setup and limits are covered in [v0.6.0](docs/releases/v0.6.0.md), and earlier Mail migrations in [v0.5.0](docs/releases/v0.5.0.md).
 Documentation follows its source snapshot. Applications should use the documentation and rules for their pinned version.
 
-This release requires Go 1.27.3 or newer. Frontend development uses Node.js 24.22.1 LTS or a newer 24.x release.
+This release requires Go 1.27.5 or newer. Frontend development uses Node.js 24.22.1 LTS or a newer 24.x release.
 The canonical repository is [li9chuan/aifirstdev](https://github.com/li9chuan/aifirstdev).
 The desktop example currently targets Windows amd64 and Wails 3 beta.34.
 
@@ -100,7 +102,7 @@ AI-first describes the development workflow: repository rules, skills, templates
 and reproducible checks help AI agents work within module boundaries. Applications
 do not require an LLM at runtime; `aifd-llm` is optional.
 
-Install Go 1.27.3 or later and Git, then start the in-memory backend example:
+Install Go 1.27.5 or later and Git, then start the in-memory backend example:
 
 ```powershell
 git clone https://github.com/li9chuan/aifirstdev.git
@@ -127,8 +129,8 @@ From an initialized Go module outside this workspace, pin the whole framework.
 Use the unified framework version and its current package APIs:
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.8.3
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.8.3
+go get github.com/li9chuan/aifirstdev@v0.9.0
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.0
 ```
 
 Framework packages, CLI, and official plugins share the root `go.mod/go.sum` and
@@ -141,7 +143,7 @@ download, or apply updates. Third-party tool versions remain pinned in `aifd.loc
 
 ## Build and verify
 
-Use Go 1.27.3 or later, Node.js 24.22.1 or a newer 24.x release with npm, and PowerShell 5.1 or 7.
+Use Go 1.27.5 or later, Node.js 24.22.1 or a newer 24.x release with npm, and PowerShell 5.1 or 7.
 Put `go`, `node`, and `npm` on PATH, then run from the repository root:
 
 ```powershell

@@ -373,6 +373,7 @@ func TestAgentCallReturnsWhenAgentCloses(t *testing.T) {
 
 func TestBehaviorAndObserve(t *testing.T) {
 	recorder := memory.NewRecorder()
+	sent := make(chan error, 1)
 	factory := local.NewTransportFactory()
 	group, err := NewRunGroup(RunGroupOptions{
 		Scenario: robot.Scenario{
@@ -387,7 +388,11 @@ func TestBehaviorAndObserve(t *testing.T) {
 				Name: "send_ping",
 				Factory: func(robot.Settings) robot.Action {
 					return robot.ActionFunc(func(ctx context.Context, agent robot.Agent) robot.Status {
-						_ = agent.Call(wrapperspb.String("ping"))
+						err := agent.Call(wrapperspb.String("ping"))
+						select {
+						case sent <- err:
+						default:
+						}
 						return robot.StatusSuccess
 					})
 				},
@@ -403,15 +408,24 @@ func TestBehaviorAndObserve(t *testing.T) {
 	if err := group.Start(ctx); err != nil {
 		t.Fatalf("Start error = %v", err)
 	}
-	time.Sleep(30 * time.Millisecond)
+	defer func() {
+		if err := group.Close(context.Background()); err != nil {
+			t.Errorf("Close error = %v", err)
+		}
+	}()
+	select {
+	case err := <-sent:
+		if err != nil {
+			t.Fatalf("send_ping error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for send_ping")
+	}
 	if report := group.Report(); report.Send == 0 {
 		t.Fatal("send count = 0, want > 0")
 	}
 	if len(recorder.Events()) == 0 {
 		t.Fatal("observe recorder has no events")
-	}
-	if err := group.Close(context.Background()); err != nil {
-		t.Fatalf("Close error = %v", err)
 	}
 }
 

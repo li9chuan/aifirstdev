@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,7 +46,7 @@ func TestUpdateUsesWholeFramework(t *testing.T) {
 	}
 }
 
-func TestToolsPathWithExplicitExecutables(t *testing.T) {
+func TestToolsPathRequiresProjectLuban(t *testing.T) {
 	dir := t.TempDir()
 	exe := os.Args[0]
 	var stdout, stderr bytes.Buffer
@@ -55,12 +56,11 @@ func TestToolsPathWithExplicitExecutables(t *testing.T) {
 		"--go", exe,
 		"--protoc", exe,
 		"--protoc-gen-go", exe,
-		"--luban", exe,
 		"--redis-server", exe,
 		"--wails", exe,
 		"--makensis", exe,
 	}, &stdout, &stderr, dir)
-	if code != 0 {
+	if code != 1 || !strings.Contains(stdout.String(), "missing\tluban\t") {
 		t.Fatalf("run code = %d, stderr = %s", code, stderr.String())
 	}
 	out := stdout.String()
@@ -71,7 +71,7 @@ func TestToolsPathWithExplicitExecutables(t *testing.T) {
 	}
 }
 
-func TestToolsPathIgnoresMissingOptionalTools(t *testing.T) {
+func TestToolsPathDistinguishesOptionalTools(t *testing.T) {
 	dir := t.TempDir()
 	exe := os.Args[0]
 	var stdout, stderr bytes.Buffer
@@ -81,10 +81,9 @@ func TestToolsPathIgnoresMissingOptionalTools(t *testing.T) {
 		"--go", exe,
 		"--protoc", exe,
 		"--protoc-gen-go", exe,
-		"--luban", exe,
 		"--redis-server", exe,
 	}, &stdout, &stderr, dir)
-	if code != 0 {
+	if code != 1 || !strings.Contains(stdout.String(), "missing\tluban\t") {
 		t.Fatalf("run code = %d, stderr = %s, stdout = %s", code, stderr.String(), stdout.String())
 	}
 	if !strings.Contains(stdout.String(), "optional-missing") {
@@ -156,32 +155,22 @@ func TestProtoGenInjectsProjectPluginPath(t *testing.T) {
 	}
 }
 
-func TestConfigGenExecutesLuban(t *testing.T) {
+func TestConfigFailuresAreRealAndStructured(t *testing.T) {
 	dir := t.TempDir()
-	record := filepath.Join(dir, "args.txt")
-	t.Setenv("AIFD_FAKE_TOOL_RECORD", record)
-	var stdout, stderr bytes.Buffer
-	code := run([]string{
-		"config", "gen",
-		"--project", dir,
-		"--luban", os.Args[0],
-		"--conf", "luban.conf",
-		"--out", "gen/cfg",
-		"--target", "go",
-		"--extra=--validationFailAsError",
-	}, &stdout, &stderr, dir)
-	if code != 0 {
-		t.Fatalf("run code = %d, stderr = %s", code, stderr.String())
-	}
-	got := readRecord(t, record)
-	for _, want := range []string{
-		"--conf=luban.conf",
-		"--out=gen/cfg",
-		"--target=go",
-		"--validationFailAsError",
+	for _, args := range [][]string{
+		{"check", "--conf", "luban.conf", "--target", "all"},
+		{"diff"}, {"hotreload"}, {"gen", "--luban", os.Args[0]}, {"gen", "--extra=anything"},
+		{"gen", "--", "--out=bad"}, {"gen", "--conf", "luban.conf", "--target", "go", "--out", "dir"},
 	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("Luban args missing %q: %s", want, got)
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"config", args[0], "--json"}, args[1:]...), &stdout, &stderr, dir)
+		var report struct {
+			ExitCode int
+			OK       bool
+			Errors   []string
+		}
+		if code == 0 || stderr.Len() != 0 || json.Unmarshal(stdout.Bytes(), &report) != nil || report.OK || report.ExitCode != code || len(report.Errors) == 0 {
+			t.Fatalf("args=%v code=%d stdout=%s stderr=%s", args, code, stdout.String(), stderr.String())
 		}
 	}
 }
@@ -281,7 +270,7 @@ func TestToolsInstallWailsDryRunWithFakeManifest(t *testing.T) {
 func TestToolsInstallNSISDryRunWithFakeManifest(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "manifest.json")
-	manifest := `{"tools":{"nsis":{"version":"3.10","type":"archive","url":"http://example.invalid/nsis.zip","archive":"zip","bin":["` + exeName("makensis") + `"]}}}`
+	manifest := `{"tools":{"nsis":{"version":"3.13","type":"archive","url":"http://example.invalid/nsis.zip","archive":"zip","bin":["` + exeName("makensis") + `"]}}}`
 	if err := os.WriteFile(manifestPath, []byte(manifest), 0644); err != nil {
 		t.Fatalf("WriteFile manifest error = %v", err)
 	}

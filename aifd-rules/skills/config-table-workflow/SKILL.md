@@ -40,6 +40,13 @@ description: 处理配置表、Luban、cfgtable 适配和 aifd-config 工作流�
 4. 补充 bundle builder、loader、validator、manifest 或热更联动。
 5. 用 memory/json adapter 覆盖配置测试；真实 Luban 适配在业务项目验证。
 
+## Luban 5.2.0 项目
+
+- 只用项目精确锁和已校验的生成器、Agent CLI。安装、变体示例与支持的参数见[工具说明](../../../docs/luban-5-design.md)。外部项目使用实际锁定的 AIFD 版本对应的命令。
+- 先用 `config schema --json` 确认目标、表全名、实际变体、类型、索引及源文件，再编辑表定义和源数据。全局变体对每张必须切换的表指定 `--expect-table`。不要根据进程成功或变体警告推断实际选择。
+- `config check` 与 `config gen` 用同一组参数。只有进程、结构化报告与选表断言全部成功才能交付。生成到新目录，检查清单及共享表差异，失败输出不得发布。
+- 在业务项目编译调用方，用真实 `NewTables` 加载清单内所有表，逐个检查 `Remaining() == 0`，另验外键、联合键、多索引、列表位置和关键值。加载成功仍可能存在断引用。结构或读取接口改变时整体发布程序与数据，不能仅替换表数据。
+
 ## 相关文档
 
 - [skills 索引](../README.md)

@@ -4,7 +4,9 @@
 
 **v0.8.0 提供独立凭据验证、可选账号中心与可撤销会话、Proxy 到期与重检策略。账号 API 与存储格式不兼容旧版，升级前阅读 [迁移说明](docs/releases/v0.8.0.md)。**
 
-最新补丁 [v0.8.3](docs/releases/v0.8.3.md) 修复 Proxy Web 和 desktool 示例依赖的 Vite 开发服务器漏洞。
+[v0.9.0](docs/releases/v0.9.0.md) 要求 Go 1.27.5 及以上，仅支持 Luban 5.2.0。重新生成配置表前请阅读[迁移说明](docs/luban-5-design.md)。
+
+[v0.8.3](docs/releases/v0.8.3.md) 修复 Proxy Web 和 desktool 示例依赖的 Vite 开发服务器漏洞。
 
 按新邮件入箱续期的个人邮箱 TTL 见 [v0.8.2](docs/releases/v0.8.2.md)，只读身份解析与离线导入清理见 [v0.8.1](docs/releases/v0.8.1.md)。
 
@@ -13,7 +15,7 @@
 升级前阅读 [v0.7.0 发布说明](docs/releases/v0.7.0.md)，迁移日志导入、handler、Stat 调用和数据消费；HTTPS/WSS 接入与边界见 [v0.6.0](docs/releases/v0.6.0.md)，更早版本的邮件迁移要求见 [v0.5.0](docs/releases/v0.5.0.md)。
 文档随所在源码快照维护，业务项目使用所锁定版本的文档和规则。
 
-本版本要求 Go 1.27.3 或更新版本；前端开发使用 Node.js 24.22.1 LTS 或更新的 24.x 版本。
+本版本要求 Go 1.27.5 或更新版本；前端开发使用 Node.js 24.22.1 LTS 或更新的 24.x 版本。
 正式仓库为 [li9chuan/aifirstdev](https://github.com/li9chuan/aifirstdev)。
 桌面示例当前面向 Windows amd64，使用 Wails 3 beta.34。
 
@@ -80,7 +82,7 @@ Scope runtime 的组织原则见 [docs/scope-runtime.md](docs/scope-runtime.md)�
 AI 优先指开发工作流：通过仓库规则、skills、模板和可复现检查，帮助 AI 在模块边界内开发。
 应用运行时不要求接入 LLM；`aifd-llm` 是可选模块。
 
-安装 Go 1.27.3 或更新版本和 Git，启动内存存储后端示例：
+安装 Go 1.27.5 或更新版本和 Git，启动内存存储后端示例：
 
 ```powershell
 git clone https://github.com/li9chuan/aifirstdev.git
@@ -106,8 +108,8 @@ Wails CLI；Windows 安装包构建需要 NSIS。
 使用统一框架版本：
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.8.3
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.8.3
+go get github.com/li9chuan/aifirstdev@v0.9.0
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.0
 ```
 
 框架、CLI 和官方插件共用根 `go.mod/go.sum`，一次发版只使用一个根标签。
@@ -119,7 +121,7 @@ go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.8.3
 
 ## 构建与验证
 
-需要 Go 1.27.3 或更新版本、Node.js 24.22.1 或更新的 24.x 版本及 npm，以及 PowerShell 5.1 或 7。
+需要 Go 1.27.5 或更新版本、Node.js 24.22.1 或更新的 24.x 版本及 npm，以及 PowerShell 5.1 或 7。
 将 `go`、`node`、`npm` 加入 PATH，在仓库根目录执行：
 
 ```powershell

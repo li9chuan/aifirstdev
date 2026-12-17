@@ -1,6 +1,6 @@
 # 文档与代码导航
 
-先确认正在阅读的源码版本。模块 README 描述该快照的用法，[发布说明](releases/v0.8.3.md)记录当前补丁，
+先确认正在阅读的源码版本。模块 README 描述该快照的用法，[发布说明](releases/v0.9.0.md)记录当前版本，
 [未发布变更](releases/unreleased.md)不代表旧版依赖已有能力。业务项目优先读取所锁定版本的文档和规则。
 
 ## 按任务找入口
@@ -22,6 +22,7 @@
 | User 数据块、Service 生命周期、关闭顺序 | [Runtime](../aifd-runtime/README.md)、[组织原则](scope-runtime.md) | [UserRuntime](../aifd-runtime/user/service.go)、[Service](../aifd-runtime/service/service.go)、[入口 helper](../aifd-runtime/entrypoint/runtime.go) |
 | protobuf 保存、Redis/Lua 选型、TTL、Flush、失败恢复 | [持久化选型](../aifd-rules/skills/feature-development/references/rdb-selection.md)、[RDB](../aifd-rdb/README.md) | [DB](../aifd-rdb/db.go)、[Saver](../aifd-rdb/saver.go)、[journal](../aifd-rdb/journal.go) |
 | typed 配置、校验与热更 | [Config](../aifd-config/README.md)、[Viper](../aifd-config/adapters/viper/README.md) | [Manager](../aifd-config/runtime/manager.go)、[Viper loader](../aifd-config/adapters/viper/loader.go) |
+| Luban 5.2.0 单版本导表 | [接入与设计](luban-5-design.md)、[专项审查与实测](luban-5-validation.md) | [工具清单](../aifd-tools/internal/installer/manifest.go)、[配置表工作流](../aifd-rules/skills/config-table-workflow/SKILL.md) |
 | proto 兼容、生成与路由绑定 | [Schema](../aifd-schema/README.md)、[生成命令](../aifd-tools/README.md) | [协议源目录](../aifd-schema/proto)、[兼容性检查](../aifd-schema/runtime/validator.go)、[绑定](../aifd-schema/runtime/binder.go) |
 | 本地文本日志、CSV Stat、大小与日切 | [日志](../aifd-log/README.md) | [日志初始化](../aifd-log/config.go)、[滚动文件](../aifd-log/local_file.go) |
 | 可选日志观测接入、observe-agent | [Observe](../aifd-observe/README.md) | [日志 adapter](../aifd-observe/adapters/logging/handler.go)、[agent](../aifd-observe/agent/agent.go)、[admin RPC](../aifd-observe/adapters/agentrpc/rpc.go) |

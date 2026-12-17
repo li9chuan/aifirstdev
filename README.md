@@ -4,7 +4,9 @@ English | [简体中文](./README.zh-CN.md)
 
 **v0.8.0 adds independent credential verification, optional accounts with revocable sessions, and Proxy authentication expiry/revalidation. Account APIs and storage are breaking changes; read the [migration notes](docs/releases/v0.8.0.md).**
 
-Latest patch [v0.8.2](docs/releases/v0.8.2.md) adds optional inbox retention based on new deliveries. See [v0.8.1](docs/releases/v0.8.1.md) for identity lookup and offline import cleanup.
+Latest patch [v0.8.3](docs/releases/v0.8.3.md) fixes a Vite development server vulnerability in Proxy Web and the desktool example.
+
+See [v0.8.2](docs/releases/v0.8.2.md) for optional inbox retention based on new deliveries and [v0.8.1](docs/releases/v0.8.1.md) for identity lookup and offline import cleanup.
 
 The [v0.7.1 patch](docs/releases/v0.7.1.md) closes WebSockets whose upgrade overlaps shutdown, without changing public APIs or protocols.
 
@@ -125,8 +127,8 @@ From an initialized Go module outside this workspace, pin the whole framework.
 Use the unified framework version and its current package APIs:
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.7.0
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.7.0
+go get github.com/li9chuan/aifirstdev@v0.8.3
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.8.3
 ```
 
 Framework packages, CLI, and official plugins share the root `go.mod/go.sum` and

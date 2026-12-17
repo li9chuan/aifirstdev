@@ -4,7 +4,9 @@
 
 **v0.8.0 提供独立凭据验证、可选账号中心与可撤销会话、Proxy 到期与重检策略。账号 API 与存储格式不兼容旧版，升级前阅读 [迁移说明](docs/releases/v0.8.0.md)。**
 
-最新补丁 [v0.8.2](docs/releases/v0.8.2.md) 支持按新邮件入箱续期的个人邮箱 TTL。只读身份解析与离线导入清理见 [v0.8.1](docs/releases/v0.8.1.md)。
+最新补丁 [v0.8.3](docs/releases/v0.8.3.md) 修复 Proxy Web 和 desktool 示例依赖的 Vite 开发服务器漏洞。
+
+按新邮件入箱续期的个人邮箱 TTL 见 [v0.8.2](docs/releases/v0.8.2.md)，只读身份解析与离线导入清理见 [v0.8.1](docs/releases/v0.8.1.md)。
 
 此前补丁 [v0.7.1](docs/releases/v0.7.1.md) 修复 WebSocket 升级与关闭交错时的连接遗漏，公共 API 与协议保持不变。
 
@@ -104,8 +106,8 @@ Wails CLI；Windows 安装包构建需要 NSIS。
 使用统一框架版本：
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.7.0
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.7.0
+go get github.com/li9chuan/aifirstdev@v0.8.3
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.8.3
 ```
 
 框架、CLI 和官方插件共用根 `go.mod/go.sum`，一次发版只使用一个根标签。

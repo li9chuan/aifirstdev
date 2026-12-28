@@ -4,6 +4,8 @@ English | [简体中文](./README.zh-CN.md)
 
 **v0.8.0 adds independent credential verification, optional accounts with revocable sessions, and Proxy authentication expiry/revalidation. Account APIs and storage are breaking changes; read the [migration notes](docs/releases/v0.8.0.md).**
 
+[v0.9.1](docs/releases/v0.9.1.md) adds optional HTTP-01 validation for automatic certificate issuance and renewal. The HTTPS listener can use a separate port. TLS-ALPN-01 remains the default.
+
 [v0.9.0](docs/releases/v0.9.0.md) requires Go 1.27.5 and supports Luban 5.2.0 only. Review the [migration guide](docs/luban-5-design.md) before regenerating tables.
 
 [v0.8.3](docs/releases/v0.8.3.md) fixes a Vite development server vulnerability in Proxy Web and the desktool example.
@@ -129,8 +131,8 @@ From an initialized Go module outside this workspace, pin the whole framework.
 Use the unified framework version and its current package APIs:
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.9.0
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.0
+go get github.com/li9chuan/aifirstdev@v0.9.1
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.1
 ```
 
 Framework packages, CLI, and official plugins share the root `go.mod/go.sum` and

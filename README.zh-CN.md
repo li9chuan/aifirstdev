@@ -4,6 +4,8 @@
 
 **v0.8.0 提供独立凭据验证、可选账号中心与可撤销会话、Proxy 到期与重检策略。账号 API 与存储格式不兼容旧版，升级前阅读 [迁移说明](docs/releases/v0.8.0.md)。**
 
+[v0.9.1](docs/releases/v0.9.1.md) 支持通过 HTTP-01 自动签发和续期证书，业务 HTTPS 可使用独立端口。默认验证方式仍为 TLS-ALPN-01。
+
 [v0.9.0](docs/releases/v0.9.0.md) 要求 Go 1.27.5 及以上，仅支持 Luban 5.2.0。重新生成配置表前请阅读[迁移说明](docs/luban-5-design.md)。
 
 [v0.8.3](docs/releases/v0.8.3.md) 修复 Proxy Web 和 desktool 示例依赖的 Vite 开发服务器漏洞。
@@ -108,8 +110,8 @@ Wails CLI；Windows 安装包构建需要 NSIS。
 使用统一框架版本：
 
 ```powershell
-go get github.com/li9chuan/aifirstdev@v0.9.0
-go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.0
+go get github.com/li9chuan/aifirstdev@v0.9.1
+go install github.com/li9chuan/aifirstdev/aifd-tools/cmd/aifd@v0.9.1
 ```
 
 框架、CLI 和官方插件共用根 `go.mod/go.sum`，一次发版只使用一个根标签。

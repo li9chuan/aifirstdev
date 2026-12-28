@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,12 @@ import (
 )
 
 func TestACMEIssuanceAutomaticRenewalAndOfflineRecovery(t *testing.T) {
+	for _, challenge := range []ACMEChallenge{ChallengeTLSALPN01, ChallengeHTTP01} {
+		t.Run(string(challenge), func(t *testing.T) { runACMELifecycle(t, challenge) })
+	}
+}
+
+func runACMELifecycle(t *testing.T, challenge ACMEChallenge) {
 	if os.Getenv("AIFD_PEBBLE_BIN") == "" {
 		t.Skip("set AIFD_PEBBLE_BIN to run real local ACME integration")
 	}
@@ -71,8 +78,15 @@ func TestACMEIssuanceAutomaticRenewalAndOfflineRecovery(t *testing.T) {
 		},
 		ShutdownTimeout: 5 * time.Second,
 	}
+	var httpPort int
+	if challenge == ChallengeHTTP01 {
+		cfg.TLS.ACMEChallenge = ChallengeHTTP01
+		cfg.TLS.HTTPChallengeAddr = freeAddress(t)
+		_, port, _ := net.SplitHostPort(cfg.TLS.HTTPChallengeAddr)
+		httpPort, _ = strconv.Atoi(port)
+	}
 	s, err := start(context.Background(), cfg, func(ctx context.Context, tlsCfg TLSConfig, addr net.Addr, event func(string)) (certificateProvider, error) {
-		fixture = startPebble(t, addr.(*net.TCPAddr).Port, 12)
+		fixture = startPebble(t, addr.(*net.TCPAddr).Port, httpPort, 12)
 		created, createErr := newACMEProvider(ctx, tlsCfg, addr, event, fixture.options())
 		provider = created
 		if createErr != nil {
@@ -127,8 +141,16 @@ func TestACMEIssuanceAutomaticRenewalAndOfflineRecovery(t *testing.T) {
 	if err != nil || string(message) != "still-connected-after-renewal" {
 		t.Fatalf("existing WSS connection interrupted by renewal: %q %v", message, err)
 	}
-	if fixture.dnsQueries.Load() == 0 || alpnValidations.Load() == 0 {
-		t.Fatalf("real TLS-ALPN verification was not observed:\n%s", fixture.logs.String())
+	if fixture.dnsQueries.Load() == 0 {
+		t.Fatal("no ACME validation DNS lookups")
+	}
+	if challenge == ChallengeHTTP01 {
+		if alpnValidations.Load() != 0 || !strings.Contains(fixture.logs.String(), "Attempting to validate w/ HTTP:") {
+			t.Fatal("expected real HTTP-01 validation only")
+		}
+		checkHTTP01Released(t, cfg.TLS.HTTPChallengeAddr)
+	} else if alpnValidations.Load() == 0 {
+		t.Fatal("real TLS-ALPN verification was not observed")
 	}
 	closeTestServer(t, s)
 	fixture.stop()
@@ -159,7 +181,52 @@ func TestACMEIssuanceAutomaticRenewalAndOfflineRecovery(t *testing.T) {
 	if got := wireSerial(t, recoveryClient); got != second {
 		t.Fatalf("offline recovered wire serial %s != %s", got, second)
 	}
-	t.Logf("real TLS-ALPN issuance, scheduled renewal, disk/wire serial rotation, uninterrupted WSS and offline recovery passed (%s -> %s)", first, second)
+	t.Logf("real %s issuance, scheduled renewal, disk/wire serial rotation, uninterrupted WSS and offline recovery passed (%s -> %s)", challenge, first, second)
+}
+
+func TestHTTP01BusyPortPreservesValidCertificate(t *testing.T) {
+	if os.Getenv("AIFD_PEBBLE_BIN") == "" {
+		t.Skip("set AIFD_PEBBLE_BIN to run real local ACME integration")
+	}
+	listen := freeAddress(t)
+	_, port, _ := net.SplitHostPort(listen)
+	httpPort, _ := strconv.Atoi(port)
+	var fixture *pebbleFixture
+	cfg := Config{
+		HTTPServer: &http.Server{Addr: "127.0.0.1:0", Handler: http.NotFoundHandler()},
+		TLS: TLSConfig{Mode: ModeACME, Domains: []string{testDomain}, CacheDir: t.TempDir(), AgreeTerms: true,
+			ACMEEnvironment: "staging", ACMEChallenge: ChallengeHTTP01, HTTPChallengeAddr: listen},
+	}
+	s, err := start(t.Context(), cfg, func(ctx context.Context, tlsCfg TLSConfig, addr net.Addr, event func(string)) (certificateProvider, error) {
+		fixture = startPebble(t, addr.(*net.TCPAddr).Port, httpPort, 3600)
+		return newACMEProvider(ctx, tlsCfg, addr, event, fixture.options())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeTestServer(t, s) })
+	waitUntil(t, 20*time.Second, "first HTTP-01 certificate", s.Ready)
+	client := localTestClient(s.Addr(), fixture.signingRoots)
+	defer client.CloseIdleConnections()
+	first := wireSerial(t, client)
+	busy, err := net.Listen("tcp", listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	p := s.provider.(*acmeProvider)
+	if err := p.manager.RenewCertSync(ctx, testDomain, true); err == nil || !strings.Contains(err.Error(), "HTTP-01 listen") {
+		t.Fatalf("expected HTTP-01 bind failure, got %v", err)
+	}
+	if status := s.Status(); !status.Ready || status.State != "degraded" || status.LastErrorCode != "renewal_failed" {
+		t.Fatalf("lost availability with a valid certificate: %+v", status)
+	}
+	client.CloseIdleConnections()
+	if wireSerial(t, client) != first {
+		t.Fatal("unsuccessful renewal changed the active certificate")
+	}
 }
 
 func wireSerial(t *testing.T, client *http.Client) string {
@@ -195,7 +262,7 @@ func TestACMERenewalInformationRefreshSurvivesRestart(t *testing.T) {
 	}
 	factory := func(ctx context.Context, tlsCfg TLSConfig, addr net.Addr, event func(string)) (certificateProvider, error) {
 		if fixture == nil {
-			fixture = startPebble(t, addr.(*net.TCPAddr).Port, 3600)
+			fixture = startPebble(t, addr.(*net.TCPAddr).Port, 0, 3600)
 		}
 		created, err := newACMEProvider(ctx, tlsCfg, addr, event, fixture.options())
 		provider = created
@@ -285,7 +352,7 @@ func TestACMERenewalWriteFailurePreservesOfflineRecovery(t *testing.T) {
 		return created, err
 	}
 	s, err := start(context.Background(), cfg, func(ctx context.Context, tlsCfg TLSConfig, addr net.Addr, event func(string)) (certificateProvider, error) {
-		fixture = startPebble(t, addr.(*net.TCPAddr).Port, 3600)
+		fixture = startPebble(t, addr.(*net.TCPAddr).Port, 0, 3600)
 		return factory(ctx, tlsCfg, addr, event)
 	})
 	if err != nil {
@@ -385,7 +452,7 @@ func (p *pebbleFixture) stop() {
 	})
 }
 
-func startPebble(t *testing.T, tlsPort, validitySeconds int) *pebbleFixture {
+func startPebble(t *testing.T, tlsPort, httpPort, validitySeconds int) *pebbleFixture {
 	t.Helper()
 	bin := os.Getenv("AIFD_PEBBLE_BIN")
 	if bin == "" {
@@ -425,7 +492,7 @@ func startPebble(t *testing.T, tlsPort, validitySeconds int) *pebbleFixture {
 	config, _ := json.Marshal(map[string]any{"pebble": map[string]any{
 		"listenAddress": apiAddr, "managementListenAddress": managementAddr,
 		"certificate": certPath, "privateKey": keyPath,
-		"httpPort": 0, "tlsPort": tlsPort, "keyAlgorithm": "ecdsa",
+		"httpPort": httpPort, "tlsPort": tlsPort, "keyAlgorithm": "ecdsa",
 		"profiles":   map[string]any{"default": map[string]any{"description": "local integration", "validityPeriod": validitySeconds}},
 		"retryAfter": map[string]int{"authz": 0, "order": 0},
 	}})
@@ -439,7 +506,7 @@ func startPebble(t *testing.T, tlsPort, validitySeconds int) *pebbleFixture {
 			p.cmd.Env = append(p.cmd.Env, value)
 		}
 	}
-	p.cmd.Env = append(p.cmd.Env, "PEBBLE_VA_NOSLEEP=1", "PEBBLE_VA_ALWAYS_VALID=0", "PEBBLE_WFE_NONCEREJECT=0")
+	p.cmd.Env = append(p.cmd.Env, "PEBBLE_AUTHZREUSE=0", "PEBBLE_VA_NOSLEEP=1", "PEBBLE_VA_ALWAYS_VALID=0", "PEBBLE_WFE_NONCEREJECT=0")
 	p.cmd.Stdout, p.cmd.Stderr = p.logs, p.logs
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)

@@ -5,7 +5,7 @@
 
 - 使用 `httpserver.Start` 显式组合标准 HTTP server 和既有 WS handler；plain 缺省，manual/acme 显式启用。
 - TLS 与证书状态属于 proxy 入口适配器；业务协议、账号与权限不进入证书组件，runtime 不复制 ACME 状态机。
-- ACME 首版单机单进程、明确域名、TLS-ALPN-01；不要为业务接入重新实现签发、续期或下载 shell 脚本。
+- ACME 单机单进程、明确域名。缺省 TLS-ALPN-01 要求公网 443 到达 TLS 入口，显式 HTTP-01 要求公网 80 到达验证监听。由适配器按需开放并回收端口，验证路径不交给业务 handler。复用同一签发、冷却和续期机制。
 - Start 成功不是证书已就绪；结合 transport.Ready 与业务自身准备状态，不把 pending 或 expired 标成 Ready。
 - 续期失败且旧证书仍有效时保留服务并报告 degraded；禁止通过回退明文或关闭校验来掩盖失败。
 - 证书缓存是私有恢复事实源，位于版本目录之外，区分生产与测试；账户、密钥和证书组合必须在重启后保持可用。

@@ -54,14 +54,14 @@ func TestTLSConfiguration(t *testing.T) {
 	}
 	valid.Domains = []string{" API.EXAMPLE.TEST. ", testDomain}
 	got, err := normalizeConfig(valid)
-	if err != nil || len(got.Domains) != 1 || got.Domains[0] != testDomain || got.ACMEEnvironment != "production" {
+	if err != nil || len(got.Domains) != 1 || got.Domains[0] != testDomain || got.ACMEEnvironment != "production" || got.ACMEChallenge != ChallengeTLSALPN01 || got.HTTPChallengeAddr != "" {
 		t.Fatalf("normalized config = %+v, %v", got, err)
 	}
 	got.Domains[0] = "changed.test"
 	if valid.Domains[0] != " API.EXAMPLE.TEST. " {
 		t.Fatal("configuration aliases caller's domain slice")
 	}
-	if keys := TLSConfigEnvKeys("http.tls"); len(keys) != 7 || keys[0] != "http.tls.mode" {
+	if keys := TLSConfigEnvKeys("http.tls"); len(keys) != 9 || keys[0] != "http.tls.mode" || keys[7] != "http.tls.acme_challenge" || keys[8] != "http.tls.http_challenge_addr" {
 		t.Fatalf("environment keys = %v", keys)
 	}
 }

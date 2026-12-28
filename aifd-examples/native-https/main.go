@@ -19,13 +19,15 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:19084", "HTTP listener address; public ACME validation must reach port 443")
+	addr := flag.String("addr", "127.0.0.1:19084", "application HTTP/HTTPS listener address")
 	mode := flag.String("mode", "plain", "plain, manual or acme")
 	domains := flag.String("domains", "", "comma-separated explicit DNS names for TLS")
 	cert := flag.String("cert", "", "manual full-chain PEM file")
 	key := flag.String("key", "", "manual private-key PEM file")
 	cache := flag.String("cache-dir", "", "persistent private ACME directory outside application releases")
 	environment := flag.String("acme-environment", "", "staging or production; empty uses production")
+	challenge := flag.String("acme-challenge", "", "tls-alpn-01 (default, public port 443) or http-01 (public port 80)")
+	httpAddr := flag.String("http-challenge-addr", "", "local HTTP-01 bind address (default :80)")
 	agree := flag.Bool("agree-terms", false, "deployment operator accepts the ACME CA subscriber agreement")
 	flag.Parse()
 	closeLog, err := log.InitDefault(log.Config{SourceService: "native-https", AlsoStdout: true})
@@ -35,7 +37,8 @@ func main() {
 	}
 	defer closeLog()
 	tlsCfg := httpserver.TLSConfig{Mode: httpserver.Mode(*mode), CertFile: *cert, KeyFile: *key,
-		CacheDir: *cache, ACMEEnvironment: *environment, AgreeTerms: *agree}
+		CacheDir: *cache, ACMEEnvironment: *environment, AgreeTerms: *agree,
+		ACMEChallenge: httpserver.ACMEChallenge(*challenge), HTTPChallengeAddr: *httpAddr}
 	if *domains != "" {
 		tlsCfg.Domains = strings.Split(*domains, ",")
 	}

@@ -32,9 +32,15 @@ WebSocket 升级后的 PB/packet、inbox 和 RPC 语义保持原职责。
 否则，Serve 尚未移除已登记监听器时，Shutdown 可能再次关闭已关闭的 socket，把正常停服误报为错误。
 回归测试以 BaseContext 和 OnShutdown 固定这个时序，覆盖明文、TLS、主动关闭和父 context 取消。
 
-首次签发前只允许必要的 ACME challenge 握手，公共 HTTPS readiness 路径也可能无法访问。
+首次签发前只允许所选的 ACME 验证流量，公共 HTTPS readiness 路径也可能无法访问。
 宿主可从已有内部控制面读取无网络副作用的 `Status()`；组件不自动增加明文管理端口。
 manual 证书文件没有热重载，更换文件后重启。证书轮换验收须使用新的完整握手，会话恢复可能保留旧 peer certificate 元数据。
+
+## HTTP-01 临时监听
+
+[HTTP-01 实现](../aifd-proxy/adapters/httpserver/http01.go)在 acmez 请求验证时同步绑定端口，绑定成功后才能通知 CA。每个实例只注册一种验证方式。验证监听与业务 HTTPS 分开，后者继续按原规则核对 Host、SNI 和证书有效期。只有已配置域名和当前精确路径的 GET 请求能读取对应的验证内容，验证内容只驻留内存。
+
+同一实例并发处理多个域名时，按域名和令牌路径分别添加、清除验证内容。最后一次清理负责关闭端口，实例关闭时也会撤下所有验证并等待监听退出。外部端口冲突不触发切换验证方式。已签发的有效证书继续提供服务，签发和续期失败沿用相同的冷却规则。
 
 ## 资产与故障边界
 
@@ -64,7 +70,7 @@ ACME 库日志不直接转发，适配器发布有限的状态与错误码。
 
 ## 当前取舍与未完成项
 
-- ACME 固定使用 Let's Encrypt，支持明确 DNS 名和 TLS-ALPN-01；公网 443 必须到达该 listener。
+- ACME 固定使用 Let's Encrypt，支持明确 DNS 名。默认 TLS-ALPN-01 走公网 443，显式配置 HTTP-01 走公网 80。
   每个名称由库独立管理，不把配置域名数量上限当作官方注册域/账户配额控制。
 - 无 DNS-01、通配符域名配置、IP 自动证书、HA、自动修改 DNS/安全组或 manual 文件热重载。
 - 已有账户复用、证书恢复、ARI、429/503 `Retry-After` 和跨重启冷却；不维护跨实例的官方配额账本。
@@ -77,7 +83,7 @@ ACME 库日志不直接转发，适配器发布有限的状态与错误码。
 [关闭回归](../aifd-proxy/adapters/httpserver/server_shutdown_test.go)固定监听器已登记但 Serve 尚未退出的时序，并检查并发关闭与首次真实错误保留；
 [资产测试](../aifd-proxy/adapters/httpserver/assets_test.go)覆盖中断写入、ARI 元数据更新与失败恢复；
 [冷却测试](../aifd-proxy/adapters/httpserver/acme_retry_test.go)与[接入测试](../aifd-proxy/adapters/httpserver/acme_issuer_test.go)覆盖真实 HTTP 响应、重启和取消；
-[Pebble 集成](../aifd-proxy/adapters/httpserver/acme_integration_test.go)覆盖真实 TLS-ALPN 签发、自动续期、ARI、WSS 保持及离线恢复。
+[Pebble 集成](../aifd-proxy/adapters/httpserver/acme_integration_test.go)覆盖 TLS-ALPN-01 和 HTTP-01 签发、自动续期、ARI、WSS 保持及离线恢复。
 [客户端测试](../aifd-client/adapters/proxyws/tls_test.go)覆盖 WSS 与重定向策略。
 
 命令与已验证环境见[验证说明](../aifd-proxy/adapters/httpserver/README.md#验证)。本地 Pebble 和 Windows 测试

@@ -69,12 +69,29 @@ manual 模式更换证书后重启；域名、CA 环境和存储位置等配置�
 ## ACME 部署条件
 
 - 域名 A/AAAA 必须指向正确服务；错误 AAAA 也可能导致多地点验证失败。
-- 公网 TCP 443 必须能到达该 TLS listener，并保留 `acme-tls/1` ALPN。
-- 默认只使用 TLS-ALPN-01，不监听 80、不写 DNS 记录，也不修改云安全组。
-- 可直接监听 443，也可将公网 443 通过 TCP 端口映射到配置的高位端口；仅暴露高位端口不满足验证条件。
-- 进程需要出站访问 CA，系统时间应准确。Linux 绑定 443 可由 systemd 授予
-  `CAP_NET_BIND_SERVICE`；本包不要求业务进程以 root 运行。
+- `acme_challenge` 缺省为 `tls-alpn-01`。公网 TCP 443 须到达业务 TLS 监听并保留 `acme-tls/1`。可用端口映射，默认不占用 80。
+- 业务 HTTPS 使用其他端口时，可显式选择 `http-01`。公网 TCP 80 必须到达验证监听，选择其他本机端口时需由部署者转发公网 80。验证请求不会转入业务服务。两种方式只启用选定的一种。
+- `http_challenge_addr` 仅适用于 `http-01`，缺省 `:80`，可填 IP 和数字端口，例如 `127.0.0.1:5002`。不能与同一进程的 HTTPS 监听冲突。配置不改变证书机构使用的公网端口，也不会配置 DNS、防火墙或转发。
+- 进程需要出站访问 CA，系统时间应准确。Linux 直接绑定低位端口时可仅授予 `CAP_NET_BIND_SERVICE`，无需以 root 运行。
 - 部署者显式接受 CA 协议；组件自动创建和恢复 ACME 账户，不需要网站账号或付款。
+
+业务使用 8443、验证使用 80 时的完整示例
+
+```toml
+[http]
+addr = ":8443"
+
+[http.tls]
+mode = "acme"
+domains = ["api.example.com"]
+cache_dir = "/var/lib/example-service/tls"
+acme_environment = "staging"
+acme_challenge = "http-01"
+http_challenge_addr = ":80"
+agree_terms = true
+```
+
+Go 入口在 `TLSConfig` 中设置 `ACMEChallenge: httpserver.ChallengeHTTP01` 即可。独立监听只在 CA 要求 HTTP-01 时开启，按已配置域名和当前令牌的精确路径响应 GET。多个并发验证共用该实例的监听，最后一项结束或服务关闭后释放。无业务、重定向或管理路由。端口被其他进程占用时验证失败，按现有冷却策略重试；旧证书仍有效时可继续服务。两种验证方式复用同一账户、缓存和续期机制，不会因切换方式强制重签。
 
 先用 staging 验证域名及端口。staging 证书不受公开客户端信任，不能关闭证书校验来冒充生产验收。
 生产只配置 Let's Encrypt 单一 issuer，不自动转到其他 CA。
@@ -175,7 +192,7 @@ Windows 将 AIFD_PEBBLE_BIN 设置为对应 pebble.exe；运行 race 需要启�
 分批门禁：
 
 1. 原生监听：HTTP/HTTPS/WSS、证书信任/域名/过期、Host/SNI、旧 TLS 拒绝、并发关闭。
-2. ACME：真实 TLS-ALPN 签发，后台自动续期，完整握手和磁盘序列号更新，旧 WSS 保持连接。
+2. ACME：TLS-ALPN-01 和 HTTP-01 分别签发并自动续期，完整握手和磁盘序列号更新，旧 WSS 保持连接。HTTP-01 还核对验证端口释放和续期冲突时旧证书继续可用。
 3. 故障恢复：CA 离线时有效缓存恢复；续期落盘失败仍可重启恢复；损坏缓存拒绝；pending 取消与关闭超时。
 4. 消费接入：Go SDK PB 包往返、禁止明文/降级/跨源、调用者 hook 不得绕过策略，以及可运行示例。
 

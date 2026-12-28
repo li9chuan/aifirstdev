@@ -28,19 +28,24 @@ type acmeOptions struct {
 }
 
 type acmeProvider struct {
-	manager *certmagic.Config
-	cache   *certmagic.Cache
-	issuer  *managedACMEIssuer
-	event   func(string)
-	storage *managedStorage
-	ctx     context.Context
-	cancel  context.CancelFunc
-	domains []string
-	once    sync.Once
-	done    chan struct{}
+	manager      *certmagic.Config
+	cache        *certmagic.Cache
+	issuer       *managedACMEIssuer
+	http01       *http01Solver
+	challengeErr error
+	event        func(string)
+	storage      *managedStorage
+	ctx          context.Context
+	cancel       context.CancelFunc
+	domains      []string
+	once         sync.Once
+	done         chan struct{}
 }
 
-func newACMEProvider(ctx context.Context, cfg TLSConfig, _ net.Addr, event func(string), opts acmeOptions) (*acmeProvider, error) {
+func newACMEProvider(ctx context.Context, cfg TLSConfig, addr net.Addr, event func(string), opts acmeOptions) (*acmeProvider, error) {
+	if cfg.ACMEChallenge == ChallengeHTTP01 && challengeConflicts(cfg.HTTPChallengeAddr, addr) {
+		return nil, errors.New("http acme: HTTP-01 listener conflicts with the HTTPS listener")
+	}
 	dir, err := filepath.Abs(filepath.Join(cfg.CacheDir, cfg.ACMEEnvironment))
 	if err != nil {
 		return nil, fmt.Errorf("http acme: invalid cache directory: %w", err)
@@ -90,6 +95,9 @@ func newACMEProvider(ctx context.Context, cfg TLSConfig, _ net.Addr, event func(
 	if opts.directoryURL != "" {
 		directory = opts.directoryURL
 	}
+	if cfg.ACMEChallenge == ChallengeHTTP01 {
+		p.http01 = &http01Solver{provider: p, addr: cfg.HTTPChallengeAddr}
+	}
 	p.issuer, err = newManagedACMEIssuer(ctx, p, directory, opts.trustedRoots)
 	if err != nil {
 		cancel()
@@ -102,7 +110,12 @@ func newACMEProvider(ctx context.Context, cfg TLSConfig, _ net.Addr, event func(
 
 func (p *acmeProvider) TLSConfig() *tls.Config {
 	cfg := p.manager.TLSConfig()
-	cfg.NextProtos = append(cfg.NextProtos, "acme-tls/1")
+	if p.http01 != nil {
+		// CertMagic advertises acme-tls/1 by default. HTTP-01 never uses it.
+		cfg.NextProtos = nil
+		return cfg
+	}
+	cfg.NextProtos = []string{"acme-tls/1"}
 	getCertificate := cfg.GetCertificate
 	cfg.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if cert := p.issuer.challengeCertificate(hello); cert != nil {
@@ -137,6 +150,9 @@ func (p *acmeProvider) Close(ctx context.Context) error {
 		p.cancel()
 		p.storage.stopNewJobs()
 		go func() {
+			if p.http01 != nil {
+				p.challengeErr = p.http01.close()
+			}
 			p.cache.Stop()
 			p.storage.jobs.Wait()
 			p.issuer.client.HTTPClient.CloseIdleConnections()
@@ -145,7 +161,7 @@ func (p *acmeProvider) Close(ctx context.Context) error {
 	})
 	select {
 	case <-p.done:
-		return p.storage.closeError()
+		return errors.Join(p.challengeErr, p.storage.closeError())
 	case <-ctx.Done():
 		return fmt.Errorf("http acme maintenance shutdown: %w", ctx.Err())
 	}

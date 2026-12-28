@@ -78,12 +78,16 @@ func newManagedACMEIssuer(ctx context.Context, p *acmeProvider, directory string
 		ForceAttemptHTTP2: true,
 		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
 	}
+	solvers := map[string]acmez.Solver{acme.ChallengeTypeTLSALPN01: i}
+	if p.http01 != nil {
+		solvers = map[string]acmez.Solver{acme.ChallengeTypeHTTP01: p.http01}
+	}
 	i.client = &acmez.Client{Client: &acme.Client{
 		Directory:  directory,
 		HTTPClient: &http.Client{Timeout: 30 * time.Second, Transport: &acmeRetryTransport{base: transport, retry: retry, event: p.event}},
 		UserAgent:  "aifirstdev-httpserver",
 		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}, ChallengeSolvers: map[string]acmez.Solver{acme.ChallengeTypeTLSALPN01: i}}
+	}, ChallengeSolvers: solvers}
 	if err := i.loadAccount(ctx); err != nil {
 		transport.CloseIdleConnections()
 		return nil, err
@@ -155,8 +159,7 @@ func (i *managedACMEIssuer) requestContext(ctx context.Context) (context.Context
 	return ctx, func() { stop(); cancel() }
 }
 
-// Present and CleanUp expose challenge certificates through the existing TLS
-// listener; they never open a second listener or modify global solvers.
+// Present and CleanUp implement the TLS-ALPN-01 solver on the main TLS listener.
 func (i *managedACMEIssuer) Present(_ context.Context, challenge acme.Challenge) error {
 	cert, err := acmez.TLSALPN01ChallengeCert(challenge)
 	if err != nil {

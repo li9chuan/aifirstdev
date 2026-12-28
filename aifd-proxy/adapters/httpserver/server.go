@@ -44,7 +44,7 @@ type Status struct {
 	Certificates  []CertificateStatus
 }
 
-// Server owns one listener and one certificate manager. Start, then Close/Done;
+// Server owns the application listener and its certificate manager. Start, then Close/Done;
 // instances are not reusable. Persistent certificate storage is never deleted.
 type Server struct {
 	http     *http.Server
@@ -253,7 +253,7 @@ func (s *Server) transportTLSConfig() *tls.Config {
 		if err != nil || !s.allowedDomain(name) {
 			return nil, fmt.Errorf("http tls: unrecognized server name")
 		}
-		if len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == "acme-tls/1" && s.tlsCfg.Mode == ModeACME {
+		if len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == "acme-tls/1" && s.tlsCfg.ACMEChallenge == ChallengeTLSALPN01 {
 			return nil, nil
 		}
 		s.mu.Lock()

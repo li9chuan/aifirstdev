@@ -43,7 +43,7 @@
 | 根模块、两个独立示例、前端 | [首页构建说明](../README.zh-CN.md#构建与验证)、[verify.ps1](../scripts/verify.ps1)；根目录 `go test ./...` 不包含两个嵌套 Go module |
 | 外部 NATS 连接与 split 示例 | 外部连接用例设置 `AIFD_NATS_URL`，参考 [Minigame](../aifd-examples/minigame/README.md)；自带 broker fixture 的用例按各自 `_test.go` 运行，跳过不是通过 |
 | 邮件真实 Redis 恢复 | [Mail 验证](../aifd-plugins/mail/README.md#验证)；可用 `AIFD_MAIL_REDIS_REQUIRED=1` 要求依赖缺失即失败 |
-| ACME 真实签发、ARI、自动续期 | [HTTPS 验证](../aifd-proxy/adapters/httpserver/README.md#验证)；需要 `integration` tag、Pebble 和相应环境变量 |
+| ACME 的 TLS-ALPN-01、HTTP-01、ARI 与自动续期 | [HTTPS 验证](../aifd-proxy/adapters/httpserver/README.md#验证)；需要 `integration` tag、Pebble 和相应环境变量 |
 | 桌面窗口、安装器与更新 | [Desktool](../aifd-examples/desktool/README.md)；前端构建或 Go 测试不代替原生运行验收 |
 
 测试名称和断言以拥有行为的包内 `_test.go` 为准。文档中的历史通过记录只覆盖当时列出的环境；

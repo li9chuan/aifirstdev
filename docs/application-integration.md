@@ -65,7 +65,7 @@ Proxy 的业务 LoginHandler 验签并确定身份。账号中心不拥有业务
 已有 mux 交给 `httpserver.Start`，有 WebSocket 时提供对应关闭回调；多个 WS handler 由入口组合关闭。
 Go 客户端使用 WSS 和 `RequireTLS: true`，浏览器使用正常 HTTPS/WSS 证书校验。
 
-部署者提供域名、可达的公网 443 和版本目录外的私有持久缓存，先 staging 后 production。
+部署者提供域名和版本目录外的私有持久缓存。默认 TLS-ALPN-01 要求公网 443 到达 TLS 入口，选用 HTTP-01 时公网 80 须到达临时验证监听。先 staging 后 production。
 同一个入口可以承载 WS、登录引导和下载；业务生成的公开 URL 也应使用 HTTPS。
 首次证书未就绪时，公共 TLS 握手可能失败，不能依赖同一 HTTPS 地址读取 pending 状态。
 
